@@ -123,6 +123,29 @@ def css_version() -> str:
     return _css_version
 
 
+def share_tags(lang: str, page: str) -> list[str]:
+    """SNS で共有されたときの題名・説明・画像。
+
+    題名と説明は**そのページの `<title>` と description から作る**（二重に書かない）。
+    ページに手書きの og: があれば、それを残して足さない。画像は ja と、それ以外（英語）の2枚。
+    元と撮り直し方は ~/work/apps/tools/ogp/（この repo の外）
+    """
+    text = (ROOT / LANGS[lang]["dir"] / page).read_text(encoding="utf-8")
+    head = re.sub(r"<!--chrome:alt-->.*?<!--/chrome:alt-->", "", text.split("</head>")[0], flags=re.S)
+    title = re.search(r"<title>(.*?)</title>", head, re.S)
+    about = re.search(r'<meta name="description" content="([^"]*)"', head)
+    image = f'{BASE}og-{"ja" if lang == "ja" else "en"}.png'
+    tags = [("property", "og:type", "website"), ("property", "og:url", url_for(lang, page))]
+    if title:
+        tags.append(("property", "og:title", title.group(1).strip().replace('"', "&quot;")))
+    if about:
+        tags.append(("property", "og:description", about.group(1)))
+    tags += [("property", "og:image", image), ("property", "og:image:width", "1200"),
+             ("property", "og:image:height", "630"), ("name", "twitter:card", "summary_large_image")]
+    return [f'<meta {kind}="{name}" content="{value}">' for kind, name, value in tags
+            if f'{kind}="{name}"' not in head]
+
+
 def block_alt(lang: str, page: str) -> str:
     lines = [f'<link rel="canonical" href="{url_for(lang, page)}">']
     for other in LANGS:
@@ -133,6 +156,7 @@ def block_alt(lang: str, page: str) -> str:
     lines.append(f'<link rel="apple-touch-icon" href="{asset(lang, "icon-512.png")}">')
     lines.append(
         f'<link rel="stylesheet" href="{asset(lang, "style.css")}?v={css_version()}">')
+    lines += share_tags(lang, page)
     return "\n".join(lines)
 
 
